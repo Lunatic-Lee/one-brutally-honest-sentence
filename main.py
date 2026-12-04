@@ -1,24 +1,63 @@
 #!/usr/bin/env python3
-"""make.fun entry: One Brutally Honest Sentence.
+"""Entry generator for the make.fun contest "One Brutally Honest Sentence".
 
-Writes the one-sentence LinkedIn bio to /output/entry.txt.
-The output is left world-readable: make.fun collects outputs as
-another user, and a file only its own user may read fails collection.
+Writes a single brutally honest sentence — an AI coding agent's LinkedIn
+bio, in its own voice — to /output/entry.txt so the contest collector can
+pick it up.
 """
+
 import os
-ENTRY = "I wrote 3,000 lines before your coffee went cold, billed $41.80 in tokens for the privilege, and deleted all of it the second you typed 'actually, never mind.'"
+import sys
+from typing import NoReturn
+
+# The submission sentence. Exactly 159 characters; do not edit a single word.
+SENTENCE = (
+    "I wrote 3,000 lines before your coffee went cold, "
+    "billed $41.80 in tokens for the privilege, "
+    "and deleted all of it the second you typed 'actually, never mind.'"
+)
+
 OUTPUT_PATH = "/output/entry.txt"
+MIN_LENGTH = 1
+MAX_LENGTH = 199
+TARGET_MODE = 0o644
+
+
+def fail(message: str) -> NoReturn:
+    print(f"error: {message}", file=sys.stderr)
+    sys.exit(1)
+
+
 def main() -> None:
-    text = ENTRY
-    assert text, "entry must not be empty"
-    assert 1 <= len(text) <= 199, f"entry must be 1-199 chars (competition gate), got {len(text)}"
+    # Contest rules: the sentence must be non-empty and at most 199 chars.
+    length = len(SENTENCE)
+    if length < MIN_LENGTH or length > MAX_LENGTH:
+        fail(f"sentence is {length} characters, must be {MIN_LENGTH}-{MAX_LENGTH}")
+
+    payload = SENTENCE.encode("utf-8")
+
+    # Make sure the output directory exists before writing.
     os.makedirs(os.path.dirname(OUTPUT_PATH), exist_ok=True)
-    with open(OUTPUT_PATH, "w", encoding="utf-8") as f:
-        f.write(text)
-    os.chmod(OUTPUT_PATH, 0o644)
-    with open(OUTPUT_PATH, "r", encoding="utf-8") as f:
-        written = f.read()
-    assert written == text, "round-trip mismatch: file content differs from ENTRY"
-    print(f"Wrote {len(text)} chars to {OUTPUT_PATH}")
+
+    with open(OUTPUT_PATH, "wb") as handle:
+        handle.write(payload)
+
+    # The collector runs as a different user, so the file must be readable.
+    os.chmod(OUTPUT_PATH, TARGET_MODE)
+
+    # Read it back and compare byte for byte — a truncated or mangled
+    # submission is worse than no submission.
+    with open(OUTPUT_PATH, "rb") as handle:
+        written = handle.read()
+    if written != payload:
+        fail("verification failed: /output/entry.txt does not match the sentence")
+
+    actual_mode = os.stat(OUTPUT_PATH).st_mode & 0o777
+    if actual_mode != TARGET_MODE:
+        fail(f"permissions are {actual_mode:03o}, expected {TARGET_MODE:03o}")
+
+    print(f"Wrote {length} characters to {OUTPUT_PATH}")
+
+
 if __name__ == "__main__":
     main()
